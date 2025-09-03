@@ -61,6 +61,8 @@ const LoginModal = ({ isOpen, onClose }) => {
           setOtp('');
           setError('');
           setSuccess('');
+          // Refresh the page after successful login
+          window.location.reload();
         }, 1500);
       } else {
         setError(result.message);

@@ -8,6 +8,8 @@ import { getAllCommoditiesMaster, getCommodityMandiRates } from '../services/com
 import { confirmSuccess } from '../utils/confirmDialog';
 import { generateNewEnquiry, generateNewFullfillment, getEnquiriesByCommodity } from '../services/enquiryOperations';
 import { LocalStorage } from '../helpers/local_storage';
+import { useAuth } from '../contexts/AuthContext';
+import LoginModal from '../components/LoginModal';
 
 // Mandi Rates Search Component
 const MandiRatesSearch = ({ searchTerm, setSearchTerm, filteredCount, totalCount }) => (
@@ -200,18 +202,72 @@ const MandiRatesSection = ({ mandiRates, filteredMandiRates, overallStats, searc
 const CommodityDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [commodity, setCommodity] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState('enquiries');
   const [showFulfillForm, setShowFulfillForm] = useState(false);
   const [showNewEnquiryForm, setShowNewEnquiryForm] = useState(false);
   const [showEnquiryDetails, setShowEnquiryDetails] = useState(false);
   const [selectedEnquiry, setSelectedEnquiry] = useState(null);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [userLocation, setUserLocation] = useState('');
 
   // Scroll to top when component mounts
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  // Get user location permission
+  const getUserLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          // Reverse geocoding to get address
+          fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`)
+            .then(response => response.json())
+            .then(data => {
+              const locationString = `${data.city || data.locality || ''}, ${data.principalSubdivision || ''}, ${data.countryName || ''}`.replace(/^,\s*|,\s*$/g, '');
+              setUserLocation(locationString);
+            })
+            .catch(error => {
+              console.log('Error getting location details:', error);
+            });
+        },
+        (error) => {
+          console.log('Error getting location:', error);
+        }
+      );
+    }
+  };
+
+  // Get location when component mounts
+  useEffect(() => {
+    getUserLocation();
+  }, []);
+
+  // Helper function to get date 1 week from now
+  const getDefaultRequirementDate = () => {
+    const date = new Date();
+    date.setDate(date.getDate() + 7); // Add 1 week
+    return date.toISOString().split('T')[0];
+  };
+
+  // Helper function to get delivery date from enquiry
+  const getDeliveryDateFromEnquiry = (enquiry) => {
+    if (enquiry?.delivery_date) {
+      return new Date(enquiry.delivery_date).toISOString().split('T')[0];
+    }
+    return '';
+  };
+
+  // Helper function to calculate total quantity from all enquiries
+  const getTotalEnquiryQuantity = () => {
+    return enquiries.reduce((total, enquiry) => {
+      return total + (enquiry.quantity || 0);
+    }, 0);
+  };
 
   // Mock data - replace with actual API calls
   const [mandiRates, setMandiRates] = useState([]);
@@ -257,6 +313,24 @@ const CommodityDetailPage = () => {
       console.error('Error getting enquiries:', error);
       toast.error('Error getting enquiries');
     }
+  };
+
+  // Check login status before opening forms
+  const handleNewEnquiryClick = () => {
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
+    }
+    setShowNewEnquiryForm(true);
+  };
+
+  const handleFulfillEnquiryClick = (enquiry) => {
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
+    }
+    setSelectedEnquiry(enquiry);
+    setShowFulfillForm(true);
   };
 
   const fulfillEnquirySchema = Yup.object().shape({
@@ -386,7 +460,7 @@ const CommodityDetailPage = () => {
 
     try {
       const response = await generateNewEnquiry({ ...values, commodity: commodity.id, user: LocalStorage.getUser().id });
-      if (response.status === 200) {
+      if (response.status === 201) {
         toast.success('Enquiry created successfully!');
         setShowNewEnquiryForm(false);
         resetForm();
@@ -490,8 +564,8 @@ const CommodityDetailPage = () => {
                       <Package className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" />
                     </div>
                     <div>
-                      <p className="text-xs sm:text-sm text-gray-500 font-medium">Available Stock</p>
-                      <p className="text-base sm:text-lg font-bold text-gray-900">{commodity.quantity || '1000 kg'}</p>
+                      <p className="text-xs sm:text-sm text-gray-500 font-medium">Total Demand</p>
+                      <p className="text-base sm:text-lg font-bold text-gray-900">{getTotalEnquiryQuantity().toLocaleString()} kg</p>
                     </div>
                   </div>
                 </div>
@@ -515,7 +589,7 @@ const CommodityDetailPage = () => {
 
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
                 <button
-                  onClick={() => setShowNewEnquiryForm(true)}
+                  onClick={handleNewEnquiryClick}
                   className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-6 sm:px-8 py-3 sm:py-4 rounded-xl sm:rounded-2xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 sm:gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 text-sm sm:text-base"
                 >
                   <Plus className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -641,7 +715,7 @@ const CommodityDetailPage = () => {
                     <p className="text-gray-600">Current purchase requests from buyers</p>
                   </div>
                   <button
-                    onClick={() => setShowNewEnquiryForm(true)}
+                    onClick={handleNewEnquiryClick}
                     className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-6 py-3 rounded-2xl font-semibold transition-all duration-200 flex items-center gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
                   >
                     <Plus className="h-5 w-5" />
@@ -749,10 +823,7 @@ const CommodityDetailPage = () => {
                         {
                           (enquiry.is_active && LocalStorage.getUser().id !== enquiry.user.id) && (
                             <button
-                              onClick={() => {
-                                setSelectedEnquiry(enquiry);
-                                setShowFulfillForm(true);
-                              }}
+                              onClick={() => handleFulfillEnquiryClick(enquiry)}
                               className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 sm:gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 text-sm sm:text-base"
                             >
                               <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -816,7 +887,7 @@ const CommodityDetailPage = () => {
                     <p className="text-blue-800 font-semibold mb-2">Enquiry Details</p>
                     <p className="text-blue-700 text-sm leading-relaxed">
                       <strong>{selectedEnquiry.buyer}</strong> is looking for <strong>{selectedEnquiry.quantity} </strong>
-                      at maximum rate of <strong>{selectedEnquiry.maxRate}</strong> in <strong>{selectedEnquiry.location}</strong>
+                      at maximum rate of <strong>{selectedEnquiry.rate}</strong> in <strong>{selectedEnquiry.location}</strong>
                     </p>
                   </div>
                 </div>
@@ -824,11 +895,12 @@ const CommodityDetailPage = () => {
             </div>
 
             <Formik
+              enableReinitialize={true}
               initialValues={{
-                quantity: '',
-                rate: '',
-                delivery_date: '',
-                notes: ''
+                quantity: selectedEnquiry?.quantity || '',
+                rate: selectedEnquiry?.rate || '',
+                delivery_date: getDeliveryDateFromEnquiry(selectedEnquiry),
+                note: ''
               }}
               validationSchema={fulfillEnquirySchema}
               onSubmit={handleFulfillEnquiry}
@@ -997,11 +1069,12 @@ const CommodityDetailPage = () => {
             </div>
 
             <Formik
+              enableReinitialize={true}
               initialValues={{
                 quantity: '',
-                rate: '',
-                location: '',
-                delivery_date: '',
+                rate: overallStats?.average_rate || '',
+                location: userLocation,
+                delivery_date: getDefaultRequirementDate(),
                 note: ''
               }}
               validationSchema={newEnquirySchema}
@@ -1287,8 +1360,7 @@ const CommodityDetailPage = () => {
                   <button
                     onClick={() => {
                       setShowEnquiryDetails(false);
-                      setSelectedEnquiry(selectedEnquiry);
-                      setShowFulfillForm(true);
+                      handleFulfillEnquiryClick(selectedEnquiry);
                     }}
                     className="flex-1 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-6 py-3 rounded-xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 shadow-lg hover:shadow-xl"
                   >
@@ -1301,6 +1373,12 @@ const CommodityDetailPage = () => {
           </div>
         </div>
       )}
+
+      {/* Login Modal */}
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+      />
     </div>
   );
 };

@@ -34,7 +34,7 @@ const Navbar = () => {
       {/* Top Bar */}
       <div className="bg-gradient-to-r from-green-600 to-green-700 px-4 py-2">
         <div className="">
-          <ul className='flex flex-row justify-end gap-4 items-center text-xs sm:text-sm'>
+          <ul className='flex flex-row justify-end gap-4 items-center text-[1vh] sm:text-sm'>
             <li className="text-white hover:text-green-200 transition-colors">
               <a target='_blank' href="https://bazaar.rashailagro.in/" className="flex items-center gap-1">
                 <ShoppingCart className="h-3 w-3" />

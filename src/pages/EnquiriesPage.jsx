@@ -209,7 +209,7 @@ const EnquiriesPage = () => {
             </nav>
           </div>
 
-          <div className="p-8">
+          <div className="p-3">
             {/* My Enquiries Tab */}
             {activeTab === 'my-enquiries' && (
               <div className="space-y-6">
@@ -290,7 +290,7 @@ const EnquiriesPage = () => {
 
                         {/* Fulfillments Summary */}
                         {enquiry.responses_received && enquiry.responses_received.length > 0 && (
-                          <div className="bg-green-50 rounded-lg p-3 mb-4">
+                          <div className="bg-green-50 rounded-lg p-2 mb-4">
                             <div className="flex justify-between items-center mb-2">
                               <h5 className="text-xs font-semibold text-green-800">Responses ({enquiry.responses_received.length})</h5>
                               <div className="flex gap-1">
@@ -327,7 +327,7 @@ const EnquiriesPage = () => {
                                     </span>
                                   </div>
 
-                                  <div className="grid grid-cols-3 gap-4 mb-4">
+                                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
                                     <div className="bg-gray-50 rounded-lg p-3">
                                       <div className="flex items-center gap-2 mb-1">
                                         <div className="w-6 h-6 bg-orange-100 rounded-lg flex items-center justify-center">

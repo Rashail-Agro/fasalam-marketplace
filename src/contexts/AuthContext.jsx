@@ -105,6 +105,8 @@ export const AuthProvider = ({ children }) => {
     setToken(null);
     setUser(null);
     setIsAuthenticated(false);
+    // Refresh the page after logout to update all components
+    window.location.reload();
   };
 
   const value = {
