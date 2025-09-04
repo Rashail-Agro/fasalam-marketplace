@@ -127,6 +127,16 @@ export default function FasalamAIPromotion() {
     return formattedText;
   };
 
+  // Helper function to convert blob to base64
+  const blobToBase64 = (blob) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  };
+
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
@@ -140,7 +150,7 @@ export default function FasalamAIPromotion() {
 
         if (savedMessages) {
           const parsedMessages = JSON.parse(savedMessages);
-          // Format existing AI messages that might not be formatted yet
+          // Format existing AI messages and convert base64 back to blobs for voice messages
           const formattedMessages = parsedMessages.map(msg => {
             if (msg.role === 'assistant' && msg.content && !msg.content.includes('<')) {
               // If it's an AI message and doesn't contain HTML, format it
@@ -148,6 +158,25 @@ export default function FasalamAIPromotion() {
                 ...msg,
                 content: formatMessageText(msg.content)
               };
+            }
+            if (msg.isVoice && msg.audioBase64 && !msg.audioBlob) {
+              // Convert base64 back to blob for voice messages
+              try {
+                const byteCharacters = atob(msg.audioBase64.split(',')[1]);
+                const byteNumbers = new Array(byteCharacters.length);
+                for (let i = 0; i < byteCharacters.length; i++) {
+                  byteNumbers[i] = byteCharacters.charCodeAt(i);
+                }
+                const byteArray = new Uint8Array(byteNumbers);
+                const audioBlob = new Blob([byteArray], { type: 'audio/webm' });
+                return {
+                  ...msg,
+                  audioBlob: audioBlob
+                };
+              } catch (error) {
+                console.error('Error converting base64 to blob:', error);
+                return msg;
+              }
             }
             return msg;
           });
@@ -168,7 +197,20 @@ export default function FasalamAIPromotion() {
   // Save chat state to localStorage whenever it changes
   useEffect(() => {
     try {
-      localStorage.setItem('fasalam_chat_messages', JSON.stringify(messages));
+      // Convert audio blobs to base64 for storage
+      const messagesForStorage = messages.map(msg => {
+        if (msg.isVoice && msg.audioBlob) {
+          // Keep the base64 data, remove the blob for storage
+          return {
+            ...msg,
+            audioBlob: null, // Remove the blob
+            audioBase64: msg.audioBase64 // Keep the base64 data
+          };
+        }
+        return msg;
+      });
+
+      localStorage.setItem('fasalam_chat_messages', JSON.stringify(messagesForStorage));
     } catch (error) {
       console.error('Error saving chat state:', error);
     }
@@ -328,13 +370,17 @@ export default function FasalamAIPromotion() {
 
     setError('');
 
+    // Convert blob to base64 for storage
+    const audioBase64 = await blobToBase64(blobToSend);
+
     // Add user's voice message to chat
     const userVoiceMessage = {
       id: `u-voice-${Date.now()}`,
       role: 'user',
       content: '🎤 Voice message',
       isVoice: true,
-      audioBlob: blobToSend
+      audioBlob: blobToSend,
+      audioBase64: audioBase64
     };
     setMessages(prev => [...prev, userVoiceMessage]);
 
