@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, X, User, ShoppingCart, Phone, LogIn, UserCircle, FileText } from 'lucide-react';
+import { Menu, X, User, Phone, LogIn, UserCircle, FileText } from 'lucide-react';
 import fullLogo from "../assets/icons/full-logo.png";
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -36,13 +36,6 @@ const Navbar = () => {
         <div className="">
           <ul className='flex flex-row justify-end gap-4 items-center text-[1vh] sm:text-sm'>
             <li className="text-white hover:text-green-200 transition-colors">
-              <a target='_blank' href="https://bazaar.rashailagro.in/" className="flex items-center gap-1">
-                <ShoppingCart className="h-3 w-3" />
-                Explore Bazaar
-              </a>
-            </li>
-            <li className="text-white/60">|</li>
-            <li className="text-white hover:text-green-200 transition-colors">
               <a target='_blank' href="https://rashailagro.in/" className="flex items-center gap-1">
                 <User className="h-3 w-3" />
                 Corporate Site
@@ -52,11 +45,11 @@ const Navbar = () => {
             <li className="bg-red-600 hover:bg-red-700 rounded-lg px-3 py-1 transition-colors">
               <a
                 className='flex flex-row items-center gap-1 text-white text-xs font-medium'
-                href="tel:+918349503619"
+                href="tel:+918602793619"
                 alt="rashail-agro-mobilenumber"
               >
                 <Phone className="h-3 w-3" />
-                <span className='hidden sm:inline'>+91 83495 03619</span>
+                <span className='hidden sm:inline'>+91 86027 93619</span>
                 <span className='sm:hidden'>Call Us</span>
               </a>
             </li>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Phone, Mail, MapPin, Facebook, Twitter, Instagram, Linkedin, Youtube, ArrowRight, Shield, Truck, Users, Award, Download, Smartphone } from 'lucide-react';
-import fullLogo from "../assets/icons/full-logo.png";
+import fullLogo from "../assets/icons/full-logo-bw.png";
 
 const Footer = () => {
   return (
@@ -60,12 +60,6 @@ const Footer = () => {
                 </a>
               </li>
               <li>
-                <a href="https://bazaar.rashailagro.in/" target='_blank' className="text-gray-400 hover:text-green-400 transition-colors duration-200 flex items-center gap-2 group">
-                  <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform duration-200" />
-                  Fasalam Bazaar
-                </a>
-              </li>
-              <li>
                 <a href="https://rashailagro.in/" target='_blank' className="text-gray-400 hover:text-green-400 transition-colors duration-200 flex items-center gap-2 group">
                   <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform duration-200" />
                   Rashail Agro
@@ -119,8 +113,8 @@ const Footer = () => {
                 <Phone className="h-5 w-5 text-green-400 mt-0.5 flex-shrink-0" />
                 <div>
                   <p className="text-gray-400 text-sm">Phone</p>
-                  <a href="tel:+918349503619" className="text-white hover:text-green-400 transition-colors duration-200">
-                    +91 83495 03619
+                  <a href="tel:+918602793619" className="text-white hover:text-green-400 transition-colors duration-200">
+                    +91 86027 93619
                   </a>
                 </div>
               </div>

@@ -271,11 +271,11 @@ const LoginModal = ({ isOpen, onClose }) => {
         <div className="px-6 py-4 bg-gray-50 text-center">
           <p className="text-sm text-gray-600">
             By continuing, you agree to our{' '}
-            <a href="#" className="text-green-600 hover:text-green-700 font-medium">
+            <a href="https://bazaar.rashailagro.in/consumer-policies/terms-of-service/" className="text-green-600 hover:text-green-700 font-medium">
               Terms of Service
             </a>{' '}
             and{' '}
-            <a href="#" className="text-green-600 hover:text-green-700 font-medium">
+            <a href="https://bazaar.rashailagro.in/consumer-policies/privacy-policies/" className="text-green-600 hover:text-green-700 font-medium">
               Privacy Policy
             </a>
           </p>

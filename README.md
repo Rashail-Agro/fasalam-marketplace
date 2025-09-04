@@ -197,7 +197,7 @@ This project is licensed under the MIT License.
 
 For support and questions:
 - **Email**: rashailagro@gmail.com
-- **Phone**: +91 83495 03619
+- **Phone**: +91 86027 93619
 - **Website**: https://rashailagro.in
 
 ---

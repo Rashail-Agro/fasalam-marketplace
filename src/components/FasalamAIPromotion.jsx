@@ -448,7 +448,7 @@ export default function FasalamAIPromotion() {
 
       // Seed welcome message only if no messages exist
       if (messages.length === 0) {
-        const welcomeText = 'नमस्ते! मैं फसलम एआई हूँ। मैं आपकी बाज़ार ज़रूरतों में आपकी मदद करने के लिए यहाँ हूँ। आप मुझे बताए कि मैं आपकी ख़रीद या बिक्री की ज़रूरतों में कैसे मदद कर सकती हूँ।';
+        const welcomeText = 'नमस्ते! मैं फसलम एआई हूँ। आप मुझे बताए कि मैं आपकी ख़रीद या बिक्री की ज़रूरतों में कैसे मदद कर सकती हूँ।';
         const formattedWelcome = formatMessageText(welcomeText);
         const welcomeId = `welcome-${Date.now()}`;
         setMessages([

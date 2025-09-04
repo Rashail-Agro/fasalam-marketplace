@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, MapPin, DollarSign, Package, Users, Plus, TrendingUp, X, TrendingDown, Minus, Search, CheckCircle, Calendar } from 'lucide-react';
+import { ArrowLeft, MapPin, DollarSign, Package, Users, Plus, TrendingUp, X, TrendingDown, Minus, Search, CheckCircle, Calendar, Info, AlertCircle, FileText } from 'lucide-react';
 import { Formik, Form, Field, ErrorMessage } from 'formik';
 import * as Yup from 'yup';
 import { toast } from 'react-toastify';
