@@ -3,7 +3,7 @@ import { Apis } from '../constants/apis';
 
 export const chatbotService = {
     // Send a message to chatbot
-    sendMessage: async ({ message, language = 'en', userId = null, lat = null, lon = null, audioFile = null }) => {
+    sendMessage: async ({ message, language = 'hi', userId = null, lat = null, lon = null, audioFile = null }) => {
         const formData = new FormData();
         formData.append('message', message);
         formData.append('language', language);

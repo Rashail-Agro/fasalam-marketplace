@@ -3,10 +3,11 @@ import { Mic, MicOff, Send, X, Play, Pause, AlertCircle } from 'lucide-react';
 import { chatbotService, chatLimit } from '../services/chatbot';
 import { useAuth } from '../contexts/AuthContext';
 import LoginModal from './LoginModal';
+import introductionAudio from '../assets/audio/introduction-audio.mp3';
 
 export default function FasalamAIPromotion() {
   const { isAuthenticated, user } = useAuth();
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
@@ -30,6 +31,7 @@ export default function FasalamAIPromotion() {
   // AI Audio playback states
   const [isPlayingAiAudio, setIsPlayingAiAudio] = useState(false);
   const [currentAiAudioId, setCurrentAiAudioId] = useState(null);
+  const [pendingAiAutoplayId, setPendingAiAutoplayId] = useState(null);
 
   // Input mode states
   const [inputMode, setInputMode] = useState('voice'); // 'text' or 'voice'
@@ -203,6 +205,8 @@ export default function FasalamAIPromotion() {
   // Voice recording functions
   const startRecording = async () => {
     try {
+      // Allow autoplay again for new outgoing user action
+      try { if (typeof window !== 'undefined') window.disableAutoPlay = false; } catch { }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       const chunks = [];
@@ -340,9 +344,54 @@ export default function FasalamAIPromotion() {
         }
       });
     }
+    // Stop introduction/background audio as well
+    if (window.introAudioEl) {
+      try {
+        window.introAudioEl.pause();
+        window.introAudioEl.currentTime = 0;
+      } catch { }
+    }
+  };
+
+  // Attempt to autoplay AI audio for a given message id once the <audio> element is mounted
+  const attemptAutoPlayAiAudio = (messageId, voiceBase64, remainingAttempts = 5) => {
+    // If user has interacted with audio (paused), don't auto-play again
+    if (typeof window !== 'undefined' && window.disableAutoPlay) return;
+    if (!messageId || !voiceBase64 || remainingAttempts <= 0) return;
+    setPendingAiAutoplayId(messageId);
+
+    const tryPlay = () => {
+      const audioEl = window.aiAudioElements?.[messageId];
+      if (audioEl && audioEl.src) {
+        // Stop any currently playing AI audio before autoplaying new one
+        if (isPlayingAiAudio && currentAiAudioId && currentAiAudioId !== messageId) {
+          stopAiAudio();
+        }
+        try { audioEl.loop = false; } catch { }
+        setCurrentAiAudioId(messageId);
+        setIsPlayingAiAudio(true);
+        audioEl.currentTime = 0;
+        const playPromise = audioEl.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise.catch(() => {
+            // Autoplay might be blocked by the browser; fail silently
+            setIsPlayingAiAudio(false);
+            setCurrentAiAudioId(null);
+          });
+        }
+      } else {
+        // Retry shortly until the element is mounted
+        setTimeout(() => attemptAutoPlayAiAudio(messageId, voiceBase64, remainingAttempts - 1), 200);
+      }
+    };
+
+    // Delay slightly to allow React to render the audio element
+    setTimeout(tryPlay, 100);
   };
 
   const sendVoiceMessage = async (voiceBlob = null) => {
+    // Allow autoplay again for new outgoing user action
+    try { if (typeof window !== 'undefined') window.disableAutoPlay = false; } catch { }
     const blobToSend = voiceBlob || audioBlob;
     if (!blobToSend) return;
 
@@ -366,7 +415,7 @@ export default function FasalamAIPromotion() {
       const data = await chatbotService.sendMessage({
         message: '',
         audioFile: blobToSend,
-        language: 'en',
+        language: 'hi',
         userId: isLoggedIn ? user?.id : null,
         lat: coords.lat,
         lon: coords.lon
@@ -387,6 +436,13 @@ export default function FasalamAIPromotion() {
       setMessages((prev) => prev.map(msg =>
         msg.isThinking ? botMessage : msg
       ));
+      // Try to autoplay the AI audio in background if available
+      if (botMessage.voice_base64) {
+        // Ensure the popup is open before attempting autoplay
+        if (!isExpanded) setIsExpanded(true);
+        // Defer autoplay to allow DOM to render the <audio> element
+        setTimeout(() => attemptAutoPlayAiAudio(botMessage.id, botMessage.voice_base64, 8), 150);
+      }
       setAudioBlob(null);
     } catch (err) {
       console.error('Voice message error:', err);
@@ -415,15 +471,43 @@ export default function FasalamAIPromotion() {
 
       // Seed welcome message only if no messages exist
       if (messages.length === 0) {
-        const welcomeText = 'Hello! I am Fasalam AI. I can help you with your agricultural problems. You can send text or voice messages.';
+        const welcomeText = 'नमस्ते! मैं फसलम एआई हूँ। मैं आपकी बाज़ार ज़रूरतों में आपकी मदद करने के लिए यहाँ हूँ। आप मुझे बताए कि मैं आपकी ख़रीद या बिक्री की ज़रूरतों में कैसे मदद कर सकती हूँ।';
         const formattedWelcome = formatMessageText(welcomeText);
+        const welcomeId = `welcome-${Date.now()}`;
         setMessages([
           {
-            id: 'welcome',
+            id: welcomeId,
             role: 'assistant',
             content: formattedWelcome
           }
         ]);
+
+        // Autoplay local introduction audio once rendered
+        setTimeout(() => {
+          try {
+            if (!window.aiAudioElements) window.aiAudioElements = {};
+            // Create a hidden audio element if not yet available via message render
+            const hiddenAudio = new Audio(introductionAudio);
+            hiddenAudio.preload = 'auto';
+            hiddenAudio.onplay = () => {
+              setCurrentAiAudioId(welcomeId);
+              setIsPlayingAiAudio(true);
+            };
+            hiddenAudio.onended = () => {
+              if (currentAiAudioId === welcomeId) {
+                setIsPlayingAiAudio(false);
+                setCurrentAiAudioId(null);
+              }
+            };
+            window.introAudioEl = hiddenAudio;
+            hiddenAudio.play().catch(() => {
+              // Autoplay blocked; ignore
+            });
+          } catch { }
+        }, 200);
+
+        // Auto open the bot window after greeting is scheduled (defer to avoid flicker)
+        setTimeout(() => setIsExpanded(true), 100);
       }
 
       // Auto-scroll to bottom when chat opens
@@ -439,6 +523,8 @@ export default function FasalamAIPromotion() {
   };
 
   const handleSend = async () => {
+    // Allow autoplay again for new outgoing user action
+    try { if (typeof window !== 'undefined') window.disableAutoPlay = false; } catch { }
     if (!inputText.trim()) {
       return;
     }
@@ -456,7 +542,7 @@ export default function FasalamAIPromotion() {
     try {
       const data = await chatbotService.sendMessage({
         message: userMessage.content,
-        language: 'en',
+        language: 'hi',
         userId: isLoggedIn ? user?.id : null,
         lat: coords.lat,
         lon: coords.lon
@@ -501,7 +587,7 @@ export default function FasalamAIPromotion() {
 
       {/* Chat Panel */}
       {isExpanded && (
-        <div className={`mb-2 bg-gradient-to-br from-white via-gray-50 to-white rounded-2xl shadow-xl border border-gray-200 p-3 w-72 md:w-80 transform transition-all duration-700 animate-slideInFromLeft backdrop-blur-sm overflow-hidden ${inputMode === 'voice' && isRecording ? 'max-h-[60vh]' : 'max-h-[75vh]'}`}>
+        <div className={`mb-2 bg-gradient-to-br from-white via-gray-50 to-white rounded-2xl shadow-xl border border-gray-200 p-3 w-80 md:w-96 transform transition-all duration-700 animate-slideInFromLeft backdrop-blur-sm overflow-hidden ${inputMode === 'voice' && isRecording ? 'max-h-[60vh]' : 'max-h-[75vh]'}`}>
           {/* Enhanced Header */}
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center space-x-2">
@@ -588,52 +674,72 @@ export default function FasalamAIPromotion() {
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                                     </svg>
                                   </div>
-                                  <div>
-                                    <h4 className="text-sm font-bold text-blue-800">AI Voice Response</h4>
-                                    <p className="text-xs text-blue-600">Click to play audio message</p>
-                                  </div>
+                                  <div></div>
                                 </div>
                                 <div className="flex items-center space-x-2">
-                                  <button
-                                    className={`px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 transform ${currentAiAudioId === m.id && isPlayingAiAudio
-                                      ? 'bg-red-500 text-white shadow-lg scale-105'
-                                      : 'bg-green-500 text-white shadow-lg hover:scale-105'
-                                      }`}
-                                    onClick={() => {
-                                      if (currentAiAudioId === m.id && isPlayingAiAudio) {
-                                        stopAiAudio();
-                                      } else {
-                                        playAiAudio(m.id, m.voice_base64);
-                                      }
-                                    }}
-                                    title={currentAiAudioId === m.id && isPlayingAiAudio ? "Stop" : "Play from start"}
-                                  >
-                                    {currentAiAudioId === m.id && isPlayingAiAudio ? (
-                                      <div className="flex items-center space-x-2">
-                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                                          <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
-                                        </svg>
-                                        <span>Stop</span>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center space-x-2">
-                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                                          <path d="M8 5v14l11-7z" />
-                                        </svg>
-                                        <span>Play</span>
-                                      </div>
-                                    )}
-                                  </button>
+                                  {currentAiAudioId === m.id && isPlayingAiAudio ? (
+                                    <button
+                                      onClick={() => {
+                                        // Stop only this message if possible, otherwise stop all
+                                        const el = window.aiAudioElements?.[m.id];
+                                        if (el) {
+                                          try { el.pause(); el.currentTime = 0; } catch { }
+                                        }
+                                        if (currentAiAudioId === m.id) {
+                                          setIsPlayingAiAudio(false);
+                                          setCurrentAiAudioId(null);
+                                        }
+                                        // Also pause intro audio if any
+                                        if (window.introAudioEl) {
+                                          try { window.introAudioEl.pause(); } catch { }
+                                        }
+                                      }}
+                                      className="px-3 py-1.5 text-sm rounded-lg bg-red-500 text-white"
+                                      title="Stop"
+                                    >
+                                      Stop
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={() => {
+                                        // Play this message
+                                        const el = window.aiAudioElements?.[m.id];
+                                        if (el) {
+                                          // Ensure no other AI audio is playing
+                                          if (window.aiAudioElements) {
+                                            Object.entries(window.aiAudioElements).forEach(([key, audioEl]) => {
+                                              if (key !== m.id && audioEl) {
+                                                try { audioEl.pause(); audioEl.currentTime = 0; } catch { }
+                                              }
+                                            });
+                                          }
+                                          // Stop intro
+                                          if (window.introAudioEl) {
+                                            try { window.introAudioEl.pause(); } catch { }
+                                          }
+                                          try {
+                                            el.loop = false;
+                                            el.currentTime = 0;
+                                            el.play().then(() => {
+                                              setCurrentAiAudioId(m.id);
+                                              setIsPlayingAiAudio(true);
+                                            }).catch(() => { });
+                                          } catch { }
+                                        }
+                                      }}
+                                      className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white"
+                                      title="Play"
+                                    >
+                                      Play
+                                    </button>
+                                  )}
                                   <a
                                     href={m.voice_base64}
                                     download={`ai-voice-${m.id}.mp3`}
-                                    className="px-3 py-2 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-colors flex items-center space-x-1"
+                                    className="px-3 py-1.5 text-sm rounded-lg bg-blue-100 text-blue-700"
                                     title="Download audio"
                                   >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                    </svg>
-                                    <span>Download</span>
+                                    Download
                                   </a>
                                 </div>
                               </div>
@@ -652,6 +758,10 @@ export default function FasalamAIPromotion() {
                                 src={m.voice_base64}
                                 onPlay={() => {
                                   console.log('AI audio started playing for message:', m.id);
+                                  // Stop intro audio if it is playing
+                                  if (window.introAudioEl) {
+                                    try { window.introAudioEl.pause(); } catch { }
+                                  }
                                   setCurrentAiAudioId(m.id);
                                   setIsPlayingAiAudio(true);
                                 }}
@@ -663,13 +773,13 @@ export default function FasalamAIPromotion() {
                                   }
                                 }}
                                 onPause={() => {
-                                  if (currentAiAudioId === m.id) {
-                                    setIsPlayingAiAudio(false);
-                                  }
+                                  // User actively paused - disable future autoplay attempts this session
+                                  if (typeof window !== 'undefined') window.disableAutoPlay = true;
+                                  if (currentAiAudioId === m.id) setIsPlayingAiAudio(false);
                                 }}
-                                className="w-full rounded-lg shadow-inner"
+                                className="hidden"
                                 style={{ background: "#ffffff" }}
-                                controls
+                                controls={false}
                               >
                                 Your browser does not support the audio element.
                               </audio>
