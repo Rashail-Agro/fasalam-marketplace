@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, MapPin, DollarSign, Package, Users, Clock, Plus, CheckCircle, TrendingUp, X, Info, AlertCircle, Calendar, FileText, TrendingDown, Minus, Search } from 'lucide-react';
+import { ArrowLeft, MapPin, DollarSign, Package, Users, Plus, TrendingUp, X, TrendingDown, Minus, Search, CheckCircle, Calendar } from 'lucide-react';
 import { Formik, Form, Field, ErrorMessage } from 'formik';
 import * as Yup from 'yup';
 import { toast } from 'react-toastify';
@@ -430,7 +430,7 @@ const CommodityDetailPage = () => {
     }
 
     try {
-      const response = await generateNewFullfillment({ enquiry: selectedEnquiry.id, ...values, user: LocalStorage.getUser().id });
+      const response = await generateNewFullfillment({ enquiry: selectedEnquiry.id, ...values, user: LocalStorage.getUser()?.id ?? "" });
       if (response.status === 200) {
         toast.success('Enquiry fulfilled successfully!');
         setShowFulfillForm(false);
@@ -459,7 +459,7 @@ const CommodityDetailPage = () => {
     }
 
     try {
-      const response = await generateNewEnquiry({ ...values, commodity: commodity.id, user: LocalStorage.getUser().id });
+      const response = await generateNewEnquiry({ ...values, commodity: commodity.id, user: LocalStorage.getUser()?.id ?? "" });
       if (response.status === 201) {
         toast.success('Enquiry created successfully!');
         setShowNewEnquiryForm(false);
@@ -614,7 +614,8 @@ const CommodityDetailPage = () => {
               {[
                 { id: 'overview', label: 'Overview', icon: Package, activeBg: 'bg-blue-600', inactiveIcon: 'text-blue-600' },
                 { id: 'rates', label: 'Mandi Rates', icon: DollarSign, activeBg: 'bg-green-600', inactiveIcon: 'text-green-600' },
-                { id: 'enquiries', label: 'Enquiries', icon: Users, activeBg: 'bg-purple-600', inactiveIcon: 'text-purple-600' }
+                { id: 'enquiries', label: 'Buy Enquiries', icon: Package, activeBg: 'bg-purple-600', inactiveIcon: 'text-purple-600' },
+                { id: 'sell-enquiries', label: 'Sell Enquiries', icon: CheckCircle, activeBg: 'bg-green-600', inactiveIcon: 'text-green-600' },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -707,7 +708,7 @@ const CommodityDetailPage = () => {
             )}
 
             {/* Enquiries Tab */}
-            {activeTab === 'enquiries' && (
+            {(activeTab === 'enquiries' || activeTab === 'sell-enquiries') && (
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div>
@@ -724,126 +725,137 @@ const CommodityDetailPage = () => {
                 </div>
 
                 <div className="grid gap-6">
-                  {enquiries.map((enquiry) => (
-                    <div key={enquiry.id} className="bg-gradient-to-br from-white to-gray-50 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-200 hover:shadow-lg transition-all duration-200">
-                      <div className="flex justify-between items-start mb-4 sm:mb-6">
-                        <div className="flex items-center gap-3 sm:gap-4">
-                          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded-xl sm:rounded-2xl flex items-center justify-center">
-                            {
-                              enquiry.user.image ? (
-                                <img src={enquiry.user.image} alt="User" className="h-5 w-5 sm:h-6 sm:w-6 rounded-full" />
-                              ) : (
-                                <Users className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600" />
-                              )
-                            }
-                          </div>
-                          <div>
-                            <h4 className="text-lg sm:text-xl font-bold text-gray-900">{enquiry.user.first_name + " " + enquiry.user.last_name || "No User Name"}</h4>
-                            <p className="text-gray-600 text-xs sm:text-sm">
-                              Posted on {new Date(enquiry.created_at).toLocaleDateString('en-IN', {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit'
-                              })}
-                            </p>
-                          </div>
-                        </div>
-                        <span className={`text-xs sm:text-sm font-semibold px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border ${enquiry.is_active
-                          ? 'bg-gradient-to-r from-green-100 to-emerald-100 text-green-800 border-green-200'
-                          : 'bg-gradient-to-r from-gray-100 to-gray-200 text-gray-800 border-gray-300'
-                          }`}>
-                          {enquiry.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-6">
-                        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
-                          <div className="flex items-center gap-2 sm:gap-3">
-                            <div className="w-8 h-8 bg-orange-100 rounded-lg flex items-center justify-center">
-                              <Package className="h-4 w-4 text-orange-600" />
+                  {(enquiries || [])
+                    .filter((enquiry) => {
+                      const currentUserId = LocalStorage.getUser()?.id;
+                      if (activeTab === 'enquiries') {
+                        return enquiry.user?.id !== currentUserId;
+                      }
+                      if (activeTab === 'sell-enquiries') {
+                        return enquiry.user?.id === currentUserId;
+                      }
+                      return true;
+                    })
+                    .map((enquiry) => (
+                      <div key={enquiry.id} className={`bg-gradient-to-br from-white to-gray-50 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-200 hover:shadow-lg transition-all duration-200`}>
+                        <div className="flex justify-between items-start mb-4 sm:mb-6">
+                          <div className="flex items-center gap-3 sm:gap-4">
+                            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded-xl sm:rounded-2xl flex items-center justify-center">
+                              {
+                                enquiry.user.image ? (
+                                  <img src={enquiry.user.image} alt="User" className="h-5 w-5 sm:h-6 sm:w-6 rounded-full" />
+                                ) : (
+                                  <Users className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600" />
+                                )
+                              }
                             </div>
                             <div>
-                              <p className="text-xs sm:text-sm text-gray-500 font-medium">Quantity</p>
-                              <p className="text-base sm:text-lg font-bold text-gray-900">{enquiry.quantity?.toLocaleString()} kg</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
-                          <div className="flex items-center gap-2 sm:gap-3">
-                            <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                              <DollarSign className="h-4 w-4 text-green-600" />
-                            </div>
-                            <div>
-                              <p className="text-xs sm:text-sm text-gray-500 font-medium">Rate</p>
-                              <p className="text-base sm:text-lg font-bold text-gray-900">₹{enquiry.rate?.toLocaleString()}/kg</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
-                          <div className="flex items-center gap-2 sm:gap-3">
-                            <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
-                              <MapPin className="h-4 w-4 text-purple-600" />
-                            </div>
-                            <div>
-                              <p className="text-xs sm:text-sm text-gray-500 font-medium">Location</p>
-                              <p className="text-base sm:text-lg font-bold text-gray-900">{enquiry.location}</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
-                          <div className="flex items-center gap-2 sm:gap-3">
-                            <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                              <Calendar className="h-4 w-4 text-blue-600" />
-                            </div>
-                            <div>
-                              <p className="text-xs sm:text-sm text-gray-500 font-medium">Delivery Date</p>
-                              <p className="text-base sm:text-lg font-bold text-gray-900">
-                                {new Date(enquiry.delivery_date).toLocaleDateString('en-IN', {
+                              <h4 className="text-lg sm:text-xl font-bold text-gray-900">{enquiry.user.first_name + " " + enquiry.user.last_name || "No User Name"}</h4>
+                              <p className="text-gray-600 text-xs sm:text-sm">
+                                Posted on {new Date(enquiry.created_at).toLocaleDateString('en-IN', {
+                                  year: 'numeric',
                                   month: 'short',
                                   day: 'numeric',
-                                  year: 'numeric'
+                                  hour: '2-digit',
+                                  minute: '2-digit'
                                 })}
                               </p>
                             </div>
                           </div>
+                          <span className={`text-xs sm:text-sm font-semibold px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border ${enquiry.is_active
+                            ? 'bg-gradient-to-r from-green-100 to-emerald-100 text-green-800 border-green-200'
+                            : 'bg-gradient-to-r from-gray-100 to-gray-200 text-gray-800 border-gray-300'
+                            }`}>
+                            {enquiry.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-6">
+                          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <div className="w-8 h-8 bg-orange-100 rounded-lg flex items-center justify-center">
+                                <Package className="h-4 w-4 text-orange-600" />
+                              </div>
+                              <div>
+                                <p className="text-xs sm:text-sm text-gray-500 font-medium">Quantity</p>
+                                <p className="text-base sm:text-lg font-bold text-gray-900">{enquiry.quantity?.toLocaleString()} kg</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
+                                <DollarSign className="h-4 w-4 text-green-600" />
+                              </div>
+                              <div>
+                                <p className="text-xs sm:text-sm text-gray-500 font-medium">Rate</p>
+                                <p className="text-base sm:text-lg font-bold text-gray-900">₹{enquiry.rate?.toLocaleString()}/kg</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
+                                <MapPin className="h-4 w-4 text-purple-600" />
+                              </div>
+                              <div>
+                                <p className="text-xs sm:text-sm text-gray-500 font-medium">Location</p>
+                                <p className="text-base sm:text-lg font-bold text-gray-900">{enquiry.location}</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-gray-100">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                                <Calendar className="h-4 w-4 text-blue-600" />
+                              </div>
+                              <div>
+                                <p className="text-xs sm:text-sm text-gray-500 font-medium">Delivery Date</p>
+                                <p className="text-base sm:text-lg font-bold text-gray-900">
+                                  {new Date(enquiry.delivery_date).toLocaleDateString('en-IN', {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    year: 'numeric'
+                                  })}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {enquiry.note && (
+                          <div className="bg-gray-50 rounded-xl sm:rounded-2xl p-3 sm:p-4 mb-4 sm:mb-6">
+                            <p className="text-xs sm:text-sm text-gray-600">
+                              <span className="font-medium">Note:</span> {enquiry.note}
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="flex flex-col sm:flex-row gap-3">
+                          {
+                            (enquiry.is_active && LocalStorage.getUser()?.id !== enquiry.user.id) && (
+                              <button
+                                onClick={() => handleFulfillEnquiryClick(enquiry)}
+                                className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 sm:gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 text-sm sm:text-base"
+                              >
+                                <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5" />
+                                Fulfill Enquiry
+                              </button>
+                            )
+                          }
+                          <button
+                            onClick={() => {
+                              setSelectedEnquiry(enquiry);
+                              setShowEnquiryDetails(true);
+                            }}
+                            className="border-2 border-gray-200 hover:border-blue-300 text-gray-700 hover:text-blue-700 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 sm:gap-3 hover:bg-blue-50 text-sm sm:text-base"
+                          >
+                            <Users className="h-4 w-4 sm:h-5 sm:w-5" />
+                            View Details
+                          </button>
                         </div>
                       </div>
-
-                      {enquiry.note && (
-                        <div className="bg-gray-50 rounded-xl sm:rounded-2xl p-3 sm:p-4 mb-4 sm:mb-6">
-                          <p className="text-xs sm:text-sm text-gray-600">
-                            <span className="font-medium">Note:</span> {enquiry.note}
-                          </p>
-                        </div>
-                      )}
-
-                      <div className="flex flex-col sm:flex-row gap-3">
-                        {
-                          (enquiry.is_active && LocalStorage.getUser().id !== enquiry.user.id) && (
-                            <button
-                              onClick={() => handleFulfillEnquiryClick(enquiry)}
-                              className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 sm:gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 text-sm sm:text-base"
-                            >
-                              <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5" />
-                              Fulfill Enquiry
-                            </button>
-                          )
-                        }
-                        <button
-                          onClick={() => {
-                            setSelectedEnquiry(enquiry);
-                            setShowEnquiryDetails(true);
-                          }}
-                          className="border-2 border-gray-200 hover:border-blue-300 text-gray-700 hover:text-blue-700 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-semibold transition-all duration-200 flex items-center justify-center gap-2 sm:gap-3 hover:bg-blue-50 text-sm sm:text-base"
-                        >
-                          <Users className="h-4 w-4 sm:h-5 sm:w-5" />
-                          View Details
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               </div>
             )}
@@ -1356,7 +1368,7 @@ const CommodityDetailPage = () => {
                   <X className="h-4 w-4" />
                   Close
                 </button>
-                {(selectedEnquiry.is_active && LocalStorage.getUser().id !== selectedEnquiry.user.id) && (
+                {(selectedEnquiry.is_active && LocalStorage.getUser()?.id !== selectedEnquiry.user.id) && (
                   <button
                     onClick={() => {
                       setShowEnquiryDetails(false);

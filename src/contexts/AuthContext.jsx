@@ -19,9 +19,7 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     if (token) {
-      // Verify token validity here if needed
       setIsAuthenticated(true);
-      // Load user data from localStorage if available
       const userData = localStorage.getItem('user');
       if (userData) {
         setUser(JSON.parse(userData));
@@ -66,19 +64,18 @@ export const AuthProvider = ({ children }) => {
 
       await new Promise(resolve => setTimeout(resolve, 1000));
 
-      // Use mock data for now
       const responseData = response.data;
 
       if (responseData.status === 200) {
         const { token: authToken, user: userData } = responseData;
 
-        // Store token and user data
         localStorage.setItem('token', authToken);
         localStorage.setItem('user', JSON.stringify(userData));
 
         setToken(authToken);
         setUser(userData);
         setIsAuthenticated(true);
+        window.location.reload();
 
         return {
           success: true,
@@ -105,7 +102,6 @@ export const AuthProvider = ({ children }) => {
     setToken(null);
     setUser(null);
     setIsAuthenticated(false);
-    // Refresh the page after logout to update all components
     window.location.reload();
   };
 

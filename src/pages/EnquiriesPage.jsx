@@ -180,7 +180,7 @@ const EnquiriesPage = () => {
             <ArrowLeft className="h-5 w-5" />
             Back
           </button>
-          <h1 className="text-3xl font-bold">My Enquiries</h1>
+          <h1 className="text-3xl font-bold">Buy Enquiries</h1>
           <p className="text-green-100 mt-2">Manage your purchase requests and seller responses</p>
         </div>
       </div>
@@ -191,8 +191,8 @@ const EnquiriesPage = () => {
           <div className="bg-gradient-to-r from-gray-50 to-white border-b border-gray-200">
             <nav className="flex space-x-1 px-6 py-2">
               {[
-                { id: 'my-enquiries', label: 'My Enquiries', icon: Package, activeBg: 'bg-blue-600', inactiveIcon: 'text-blue-600' },
-                { id: 'fulfillments', label: 'Applied Fulfillments', icon: CheckCircle, activeBg: 'bg-green-600', inactiveIcon: 'text-green-600' }
+                { id: 'my-enquiries', label: 'Buy Enquiries', icon: Package, activeBg: 'bg-blue-600', inactiveIcon: 'text-blue-600' },
+                { id: 'fulfillments', label: 'Sell Enquiries', icon: CheckCircle, activeBg: 'bg-green-600', inactiveIcon: 'text-green-600' }
               ].map((tab) => (
                 <button
                   key={tab.id}

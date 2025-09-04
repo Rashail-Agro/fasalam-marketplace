@@ -11,5 +11,5 @@ export const Apis = {
     getUserEnquiries: `${API_BASE_URL}/marketplace/user-enquiries?user_id=`,
     getUserResponses: `${API_BASE_URL}/marketplace/user-responses?user_id=`,
     getMandiRates: `${PROD_API_BASE_URL}/app/mandi-rate-all-locations`,
-    chatbotApi: `${API_BASE_URL}/chatbot/marketplace-chatbot/`,
+    chatbotApi: `${API_BASE_URL}/marketplace/marketplace-chatbot/`,
 }

@@ -6,7 +6,7 @@ import LoginModal from './LoginModal';
 
 export default function FasalamAIPromotion() {
   const { isAuthenticated, user } = useAuth();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(true);
   const [isMounted, setIsMounted] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
@@ -26,11 +26,13 @@ export default function FasalamAIPromotion() {
   const [audioChunks, setAudioChunks] = useState([]);
   const [currentAudio, setCurrentAudio] = useState(null);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
-  const [isProcessingVoice, setIsProcessingVoice] = useState(false);
 
   // AI Audio playback states
   const [isPlayingAiAudio, setIsPlayingAiAudio] = useState(false);
   const [currentAiAudioId, setCurrentAiAudioId] = useState(null);
+
+  // Input mode states
+  const [inputMode, setInputMode] = useState('voice'); // 'text' or 'voice'
 
   const messagesEndRef = useRef(null);
   const audioRef = useRef(null);
@@ -131,35 +133,39 @@ export default function FasalamAIPromotion() {
     scrollToBottom();
   }, [messages]);
 
-  // Load chat state from localStorage on mount
+  // Load chat state from localStorage on mount and when authentication changes
   useEffect(() => {
-    try {
-      const savedMessages = localStorage.getItem('fasalam_chat_messages');
-      const savedCoords = localStorage.getItem('fasalam_chat_coords');
+    const loadChatState = () => {
+      try {
+        const savedMessages = localStorage.getItem('fasalam_chat_messages');
+        const savedCoords = localStorage.getItem('fasalam_chat_coords');
 
-      if (savedMessages) {
-        const parsedMessages = JSON.parse(savedMessages);
-        // Format existing AI messages that might not be formatted yet
-        const formattedMessages = parsedMessages.map(msg => {
-          if (msg.role === 'assistant' && msg.content && !msg.content.includes('<')) {
-            // If it's an AI message and doesn't contain HTML, format it
-            return {
-              ...msg,
-              content: formatMessageText(msg.content)
-            };
-          }
-          return msg;
-        });
-        setMessages(formattedMessages);
-      }
+        if (savedMessages) {
+          const parsedMessages = JSON.parse(savedMessages);
+          // Format existing AI messages that might not be formatted yet
+          const formattedMessages = parsedMessages.map(msg => {
+            if (msg.role === 'assistant' && msg.content && !msg.content.includes('<')) {
+              // If it's an AI message and doesn't contain HTML, format it
+              return {
+                ...msg,
+                content: formatMessageText(msg.content)
+              };
+            }
+            return msg;
+          });
+          setMessages(formattedMessages);
+        }
 
-      if (savedCoords) {
-        setCoords(JSON.parse(savedCoords));
+        if (savedCoords) {
+          setCoords(JSON.parse(savedCoords));
+        }
+      } catch (error) {
+        console.error('Error loading chat state:', error);
       }
-    } catch (error) {
-      console.error('Error loading chat state:', error);
-    }
-  }, []);
+    };
+
+    loadChatState();
+  }, [isAuthenticated]); // Re-load when authentication state changes
 
   // Save chat state to localStorage whenever it changes
   useEffect(() => {
@@ -205,11 +211,14 @@ export default function FasalamAIPromotion() {
         chunks.push(event.data);
       };
 
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         const blob = new Blob(chunks, { type: 'audio/webm' });
         setAudioBlob(blob);
         setAudioChunks(chunks);
         stream.getTracks().forEach(track => track.stop());
+
+        // Auto-send the voice message after recording stops
+        await sendVoiceMessage(blob);
       };
 
       recorder.start();
@@ -222,7 +231,7 @@ export default function FasalamAIPromotion() {
     }
   };
 
-  const stopRecording = () => {
+  const stopRecording = async () => {
     if (mediaRecorder && isRecording) {
       mediaRecorder.stop();
       setIsRecording(false);
@@ -333,10 +342,10 @@ export default function FasalamAIPromotion() {
     }
   };
 
-  const sendVoiceMessage = async () => {
-    if (!audioBlob) return;
+  const sendVoiceMessage = async (voiceBlob = null) => {
+    const blobToSend = voiceBlob || audioBlob;
+    if (!blobToSend) return;
 
-    setIsProcessingVoice(true);
     setError('');
 
     // Add user's voice message to chat
@@ -345,14 +354,18 @@ export default function FasalamAIPromotion() {
       role: 'user',
       content: '🎤 Voice message',
       isVoice: true,
-      audioBlob: audioBlob
+      audioBlob: blobToSend
     };
     setMessages(prev => [...prev, userVoiceMessage]);
+
+    // Add thinking message
+    const thinkingMessage = { id: `t-${Date.now()}`, role: 'assistant', content: '', isThinking: true };
+    setMessages(prev => [...prev, thinkingMessage]);
 
     try {
       const data = await chatbotService.sendMessage({
         message: '',
-        audioFile: audioBlob,
+        audioFile: blobToSend,
         language: 'en',
         userId: isLoggedIn ? user?.id : null,
         lat: coords.lat,
@@ -370,13 +383,16 @@ export default function FasalamAIPromotion() {
         voice_base64: data?.voice_base64 || null
       };
 
-      setMessages(prev => [...prev, botMessage]);
+      // Replace thinking message with actual response
+      setMessages((prev) => prev.map(msg =>
+        msg.isThinking ? botMessage : msg
+      ));
       setAudioBlob(null);
     } catch (err) {
       console.error('Voice message error:', err);
       setError('Voice message failed. Please try again.');
-    } finally {
-      setIsProcessingVoice(false);
+      // Remove thinking message on error
+      setMessages(prev => prev.filter(msg => !msg.isThinking));
     }
   };
 
@@ -469,9 +485,9 @@ export default function FasalamAIPromotion() {
   if (!isMounted) return null;
 
   return (
-    <div className="fixed right-3 md:right-6 bottom-6 z-50 flex flex-col items-end space-y-3">
+    <div className="fixed right-3 md:right-6 bottom-6 z-50 flex flex-col items-end">
       {/* Enhanced Need Assistance Box */}
-      <div className="mb-2 bg-gradient-to-r from-red-500 via-pink-500 to-red-600 text-white text-center py-1.5 px-2.5 rounded-xl shadow-xl border border-red-400 min-w-28 transform hover:scale-105 transition-all duration-300 cursor-pointer backdrop-blur-sm">
+      <div className="mb-1 bg-gradient-to-r from-red-500 via-pink-500 to-red-600 text-white text-center py-1.5 px-2.5 rounded-xl shadow-xl border border-red-400 min-w-28 transform hover:scale-105 transition-all duration-300 cursor-pointer backdrop-blur-sm">
         <div className="flex items-center justify-center space-x-1.5">
           <div className="relative">
             <div className="absolute inset-0 bg-white rounded-full blur-sm opacity-30 animate-pulse"></div>
@@ -485,7 +501,7 @@ export default function FasalamAIPromotion() {
 
       {/* Chat Panel */}
       {isExpanded && (
-        <div className="mb-3 bg-gradient-to-br from-white via-gray-50 to-white rounded-2xl shadow-xl border border-gray-200 p-3 w-72 md:w-80 transform transition-all duration-700 animate-slideInFromLeft backdrop-blur-sm overflow-hidden">
+        <div className={`mb-2 bg-gradient-to-br from-white via-gray-50 to-white rounded-2xl shadow-xl border border-gray-200 p-3 w-72 md:w-80 transform transition-all duration-700 animate-slideInFromLeft backdrop-blur-sm overflow-hidden ${inputMode === 'voice' && isRecording ? 'max-h-[60vh]' : 'max-h-[75vh]'}`}>
           {/* Enhanced Header */}
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center space-x-2">
@@ -501,18 +517,6 @@ export default function FasalamAIPromotion() {
                 <h3 className="font-bold text-base bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">
                   फसलम AI
                 </h3>
-                <div className="flex items-center space-x-1.5">
-                  <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></div>
-                  <p className="text-xs text-gray-500">
-                    Messages: <span className="font-semibold text-green-600 ml-1">Unlimited</span>
-                  </p>
-                </div>
-                <div className="flex items-center space-x-1.5">
-                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse"></div>
-                  <p className="text-xs text-gray-500">
-                    Voice: <span className="font-semibold text-blue-600 ml-1">Unlimited</span>
-                  </p>
-                </div>
               </div>
             </div>
             <button
@@ -524,12 +528,12 @@ export default function FasalamAIPromotion() {
           </div>
 
           {/* Messages Container */}
-          <div className="h-64 overflow-y-auto space-y-2.5 p-2 bg-gradient-to-br from-gray-50 to-white rounded-xl border border-gray-200 shadow-inner scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+          <div className={`${inputMode === 'voice' && isRecording ? 'h-48' : 'h-64'} overflow-y-auto space-y-2.5 p-2 bg-gradient-to-br from-gray-50 to-white rounded-xl border border-gray-200 shadow-inner scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100`}>
             {messages.map((m) => (
               <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] transform transition-all duration-300 hover:scale-105 ${m.role === 'user'
+                <div className={`max-w-[85%] ${m.role === 'user'
                   ? 'bg-gradient-to-r from-green-500 to-green-600 text-white rounded-xl rounded-br-md shadow-md'
-                  : 'bg-gradient-to-r from-white to-gray-50 text-gray-800 border border-gray-200 rounded-xl rounded-bl-md shadow-sm hover:shadow-md'
+                  : 'bg-gradient-to-r from-white to-gray-50 text-gray-800 border border-gray-200 rounded-xl rounded-bl-md shadow-sm'
                   }`}>
                   <div className="px-3 py-2">
                     {m.isThinking ? (
@@ -549,45 +553,89 @@ export default function FasalamAIPromotion() {
                           <div>{m.content}</div>
                         )}
                         {m.role === 'user' && m.isVoice && m.audioBlob && (
-                          <div className="mt-2 flex items-center space-x-2">
-                            <button
-                              onClick={() => isPlaying ? stopAudio() : playAudio(m.audioBlob)}
-                              className="flex items-center space-x-1 px-2 py-1 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-200 transition-colors"
-                            >
-                              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                              <span className="text-xs">Play Voice</span>
-                            </button>
+                          <div className="mt-3 flex items-center space-x-2">
+                            <div className="bg-white/20 backdrop-blur-sm rounded-lg p-2 flex items-center space-x-2">
+                              <div className="w-8 h-8 bg-white/30 rounded-full flex items-center justify-center">
+                                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                </svg>
+                              </div>
+                              <button
+                                onClick={() => isPlaying ? stopAudio() : playAudio(m.audioBlob)}
+                                className="flex items-center space-x-2 px-3 py-2 bg-white/30 text-white rounded-lg hover:bg-white/40 transition-all duration-200 transform hover:scale-105"
+                              >
+                                {isPlaying ? (
+                                  <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
+                                  </svg>
+                                ) : (
+                                  <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M8 5v14l11-7z" />
+                                  </svg>
+                                )}
+                                <span className="text-sm font-medium">Play Voice</span>
+                              </button>
+                            </div>
                           </div>
                         )}
                         {m.role === 'assistant' && m.voice_base64 && (
-                          <div className="mb-3 flex flex-col items-start">
-                            <div className="flex flex-col w-full my-2">
-                              <div className="flex items-center space-x-2 mb-1">
-                                <span className="text-xs text-gray-500">🔊 AI Voice Response</span>
-                                <button
-                                  className={`px-2 py-1 text-xs rounded transition ${currentAiAudioId === m.id && isPlayingAiAudio
-                                    ? 'bg-red-100 text-red-700 hover:bg-red-200'
-                                    : 'bg-green-100 text-green-700 hover:bg-green-200'
-                                    }`}
-                                  onClick={() => {
-                                    if (currentAiAudioId === m.id && isPlayingAiAudio) {
-                                      stopAiAudio();
-                                    } else {
-                                      playAiAudio(m.id, m.voice_base64);
-                                    }
-                                  }}
-                                  title={currentAiAudioId === m.id && isPlayingAiAudio ? "Stop" : "Play from start"}
-                                >
-                                  {currentAiAudioId === m.id && isPlayingAiAudio ? 'Stop' : 'Play'}
-                                </button>
-                                <a
-                                  href={m.voice_base64}
-                                  download={`ai-voice-${m.id}.mp3`}
-                                  className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition"
-                                  title="Download audio"
-                                >
-                                  Download
-                                </a>
+                          <div className="mt-4 mb-2 flex flex-col items-start">
+                            <div className="flex flex-col w-full bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl p-4 shadow-lg">
+                              <div className="flex items-center justify-between mb-3">
+                                <div className="flex items-center space-x-3">
+                                  <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full flex items-center justify-center shadow-md">
+                                    <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                    </svg>
+                                  </div>
+                                  <div>
+                                    <h4 className="text-sm font-bold text-blue-800">AI Voice Response</h4>
+                                    <p className="text-xs text-blue-600">Click to play audio message</p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  <button
+                                    className={`px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 transform ${currentAiAudioId === m.id && isPlayingAiAudio
+                                      ? 'bg-red-500 text-white shadow-lg scale-105'
+                                      : 'bg-green-500 text-white shadow-lg hover:scale-105'
+                                      }`}
+                                    onClick={() => {
+                                      if (currentAiAudioId === m.id && isPlayingAiAudio) {
+                                        stopAiAudio();
+                                      } else {
+                                        playAiAudio(m.id, m.voice_base64);
+                                      }
+                                    }}
+                                    title={currentAiAudioId === m.id && isPlayingAiAudio ? "Stop" : "Play from start"}
+                                  >
+                                    {currentAiAudioId === m.id && isPlayingAiAudio ? (
+                                      <div className="flex items-center space-x-2">
+                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                          <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
+                                        </svg>
+                                        <span>Stop</span>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center space-x-2">
+                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                          <path d="M8 5v14l11-7z" />
+                                        </svg>
+                                        <span>Play</span>
+                                      </div>
+                                    )}
+                                  </button>
+                                  <a
+                                    href={m.voice_base64}
+                                    download={`ai-voice-${m.id}.mp3`}
+                                    className="px-3 py-2 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-colors flex items-center space-x-1"
+                                    title="Download audio"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                    <span>Download</span>
+                                  </a>
+                                </div>
                               </div>
                               <audio
                                 ref={(el) => {
@@ -619,8 +667,8 @@ export default function FasalamAIPromotion() {
                                     setIsPlayingAiAudio(false);
                                   }
                                 }}
-                                className="w-full rounded shadow"
-                                style={{ background: "#f9fafb" }}
+                                className="w-full rounded-lg shadow-inner"
+                                style={{ background: "#ffffff" }}
                                 controls
                               >
                                 Your browser does not support the audio element.
@@ -655,101 +703,126 @@ export default function FasalamAIPromotion() {
             </div>
           )}
 
-          {/* Voice Recording Section */}
-          {audioBlob && (
-            <div className="mt-3 p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                    <Mic className="h-4 w-4 text-blue-600" />
-                  </div>
-                  <span className="text-sm font-medium text-blue-800">Voice Message Ready</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => isPlaying ? stopAudio() : playAudio(audioBlob)}
-                    className="p-1.5 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-200 transition-colors"
-                  >
-                    {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  </button>
-                  <button
-                    onClick={() => setAudioBlob(null)}
-                    className="p-1.5 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <button
-                onClick={sendVoiceMessage}
-                disabled={isProcessingVoice}
-                className="w-full mt-2 px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg font-medium transition-all duration-300 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-              >
-                {isProcessingVoice ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Processing...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" />
-                    <span>Send Voice Message</span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
 
           {/* Input Section */}
-          <div className="mt-3 flex items-center space-x-2">
-            <div className="flex-1 relative">
-              <input
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleSend(); }}
-                placeholder="Type your question here..."
-                className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 focus:border-green-400 transition-all duration-300 bg-white shadow-sm hover:shadow-md disabled:bg-gray-100 disabled:cursor-not-allowed"
-                disabled={isSending}
-              />
-              {inputText && (
+          <div className="mt-4">
+            {/* Mode Toggle */}
+            <div className="flex items-center justify-center mb-4">
+              <div className="bg-gray-100 rounded-full p-1 flex">
                 <button
-                  onClick={() => setInputText('')}
-                  className="absolute right-2.5 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors duration-200"
+                  onClick={() => setInputMode('text')}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${inputMode === 'text'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                    }`}
                 >
-                  <X className="h-4 w-4" />
+                  <div className="flex items-center space-x-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>Text</span>
+                  </div>
                 </button>
-              )}
+                <button
+                  onClick={() => setInputMode('voice')}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${inputMode === 'voice'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                >
+                  <div className="flex items-center space-x-2">
+                    <Mic className="w-4 h-4" />
+                    <span>Voice</span>
+                  </div>
+                </button>
+              </div>
             </div>
-            <button
-              onClick={isRecording ? stopRecording : startRecording}
-              disabled={isProcessingVoice}
-              className={`p-2 rounded-xl transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 ${isRecording
-                ? 'bg-red-500 text-white animate-pulse'
-                : 'bg-gradient-to-r from-blue-500 to-blue-600 text-white hover:from-blue-600 hover:to-blue-700'
-                }`}
-            >
-              {isRecording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-            </button>
-            <button
-              onClick={handleSend}
-              disabled={isSending}
-              className={`px-4 py-2 rounded-xl text-white font-medium transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 ${isSending
-                ? 'bg-gray-300 cursor-not-allowed shadow-sm'
-                : 'bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 shadow-md hover:shadow-lg'
-                }`}
-            >
-              {isSending ? (
-                <div className="flex items-center space-x-1.5">
-                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-sm">Sending...</span>
+
+            {/* Text Input Mode */}
+            {inputMode === 'text' && (
+              <div className="flex items-center space-x-2">
+                <div className="flex-1 relative">
+                  <input
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleSend(); }}
+                    placeholder="Type your question here..."
+                    className="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 focus:border-green-400 transition-all duration-300 bg-white shadow-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    disabled={isSending}
+                  />
+                  {inputText && (
+                    <button
+                      onClick={() => setInputText('')}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors duration-200"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <div className="flex items-center space-x-1.5">
-                  <Send className="h-3.5 w-3.5" />
-                  <span className="text-sm">Send</span>
+                <button
+                  onClick={handleSend}
+                  disabled={isSending || !inputText.trim()}
+                  className={`px-6 py-3 rounded-xl text-white font-medium transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 ${isSending || !inputText.trim()
+                    ? 'bg-gray-300 cursor-not-allowed shadow-sm'
+                    : 'bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 shadow-md hover:shadow-lg'
+                    }`}
+                >
+                  {isSending ? (
+                    <div className="flex items-center space-x-2">
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      <span>Sending...</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center space-x-2">
+                      <Send className="h-4 w-4" />
+                      <span>Send</span>
+                    </div>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Voice Input Mode */}
+            {inputMode === 'voice' && (
+              <div className="flex flex-col items-center space-y-4">
+                {/* Large Microphone Button */}
+                <div className="relative">
+                  <button
+                    onClick={isRecording ? stopRecording : startRecording}
+                    className={`w-20 h-20 rounded-full transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-offset-2 ${isRecording
+                      ? 'bg-red-500 text-white animate-pulse shadow-lg focus:ring-red-300'
+                      : 'bg-gradient-to-r from-green-500 to-green-600 text-white shadow-xl hover:shadow-2xl focus:ring-blue-300'
+                      }`}
+                  >
+                    {isRecording ? (
+                      <MicOff className="h-8 w-8 mx-auto" />
+                    ) : (
+                      <Mic className="h-8 w-8 mx-auto" />
+                    )}
+                  </button>
+
+                  {/* Recording indicator */}
+                  {isRecording && (
+                    <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full animate-ping"></div>
+                  )}
                 </div>
-              )}
-            </button>
+
+                {/* Voice Status Text */}
+                <div className="text-center">
+                  {isRecording ? (
+                    <div className="flex items-center space-x-2 text-red-600">
+                      <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+                      <span className="text-sm font-medium">Recording... Click to stop and send</span>
+                    </div>
+                  ) : (
+                    <div className="text-gray-600">
+                      <p className="text-sm font-medium">Click the microphone to start recording</p>
+                      <p className="text-xs text-gray-500 mt-1">Click again to stop and auto-send</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
 
