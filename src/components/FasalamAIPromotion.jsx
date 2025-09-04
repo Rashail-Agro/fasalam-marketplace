@@ -14,8 +14,6 @@ export default function FasalamAIPromotion() {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState('');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [remaining, setRemaining] = useState(999);
-  const [voiceRemaining, setVoiceRemaining] = useState(999);
   const [coords, setCoords] = useState({ lat: null, lon: null });
   const [showLoginModal, setShowLoginModal] = useState(false);
 
@@ -26,7 +24,6 @@ export default function FasalamAIPromotion() {
   const [mediaRecorder, setMediaRecorder] = useState(null);
   const [audioChunks, setAudioChunks] = useState([]);
   const [currentAudio, setCurrentAudio] = useState(null);
-  const [isVoiceMode, setIsVoiceMode] = useState(false);
 
   // AI Audio playback states
   const [isPlayingAiAudio, setIsPlayingAiAudio] = useState(false);
@@ -37,7 +34,6 @@ export default function FasalamAIPromotion() {
   const [inputMode, setInputMode] = useState('voice'); // 'text' or 'voice'
 
   const messagesEndRef = useRef(null);
-  const audioRef = useRef(null);
 
   // Auto-scroll to bottom when messages change
   const scrollToBottom = () => {
@@ -195,11 +191,8 @@ export default function FasalamAIPromotion() {
     setIsMounted(true);
     try {
       setIsLoggedIn(isAuthenticated);
-      setRemaining(chatLimit.getRemaining());
-      setVoiceRemaining(chatLimit.getVoiceRemaining());
     } catch { }
   }, [isAuthenticated]);
-
 
 
   // Voice recording functions
@@ -265,68 +258,6 @@ export default function FasalamAIPromotion() {
       currentAudio.currentTime = 0;
       setCurrentAudio(null);
       setIsPlaying(false);
-    }
-  };
-
-  // AI Audio playback functions
-  const playAiAudio = async (messageId, voiceBase64) => {
-    try {
-      console.log('playAiAudio called with:', { messageId, hasVoiceBase64: !!voiceBase64 });
-      console.log('voiceBase64 length:', voiceBase64?.length);
-      console.log('voiceBase64 preview:', voiceBase64?.substring(0, 100));
-
-      // If clicking on the same audio that's already playing, stop it
-      if (currentAiAudioId === messageId && isPlayingAiAudio) {
-        stopAiAudio();
-        return;
-      }
-
-      // Stop any currently playing AI audio
-      if (isPlayingAiAudio) {
-        stopAiAudio();
-      }
-
-      if (!voiceBase64) {
-        console.error('No voice_base64 data provided');
-        setError('No audio data available');
-        return;
-      }
-
-      // Set the current AI audio ID and playing state
-      setCurrentAiAudioId(messageId);
-      setIsPlayingAiAudio(true);
-
-      // Programmatically trigger the audio element to play
-      const audioElement = window.aiAudioElements?.[messageId];
-      if (audioElement) {
-
-        // Check if the audio source is valid
-        if (!audioElement.src || audioElement.src === '') {
-          console.error('Audio element has no source');
-          setError('Audio source not available');
-          setIsPlayingAiAudio(false);
-          setCurrentAiAudioId(null);
-          return;
-        }
-
-        audioElement.currentTime = 0; // Reset to beginning
-        audioElement.play().catch(error => {
-          console.error('Error playing audio:', error);
-          setError('Failed to play audio: ' + error.message);
-          setIsPlayingAiAudio(false);
-          setCurrentAiAudioId(null);
-        });
-        console.log('AI audio playback started for message:', messageId);
-      } else {
-        console.error('Audio element not found for message:', messageId);
-        setError('Audio element not found');
-        setIsPlayingAiAudio(false);
-        setCurrentAiAudioId(null);
-      }
-
-    } catch (error) {
-      console.error('Error in playAiAudio:', error);
-      setError('Failed to play AI audio message');
     }
   };
 
@@ -505,9 +436,6 @@ export default function FasalamAIPromotion() {
             });
           } catch { }
         }, 200);
-
-        // Auto open the bot window after greeting is scheduled (defer to avoid flicker)
-        setTimeout(() => setIsExpanded(true), 100);
       }
 
       // Auto-scroll to bottom when chat opens
