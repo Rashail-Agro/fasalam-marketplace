@@ -8,7 +8,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import Navbar from "./components/Navbar.jsx";
 import Footer from "./components/Footer.jsx";
 import ScrollToTop from "./components/ScrollToTop.jsx";
-import FasalamAIPromotion from "./components/FasalamAIPromotion.jsx";
+// import FasalamAIPromotion from "./components/FasalamAIPromotion.jsx";
 
 function App() {
   return (
@@ -25,7 +25,7 @@ function App() {
           <Route path="/enquiry" element={<EnquiriesPage />} />
         </Routes>
         <Footer />
-        <FasalamAIPromotion />
+        {/* <FasalamAIPromotion /> */}
       </Router>
     </AuthProvider>
   );
